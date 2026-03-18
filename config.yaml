@@ -1,0 +1,209 @@
+# =============================================================
+# OPS-CLI 合规性考评系统 配置文件
+# 基于Go语言的私有云环境自动化部署与合规性考评系统 V1.0
+# =============================================================
+
+# 全局配置
+global:
+  log_path: /var/log/ops-cli.log
+  log_level: INFO    # DEBUG / INFO / WARNING / ERROR
+
+# =============================================================
+# 模块一：环境自动化部署配置 (ops-cli init)
+# =============================================================
+init:
+  # 主机名
+  hostname: controller
+
+  # 主机解析列表（写入 /etc/hosts）
+  hosts:
+    - ip: 192.168.100.10
+      name: controller
+    - ip: 192.168.100.20
+      name: compute
+
+  # 静态网络配置
+  network:
+    ip: 192.168.100.10
+    netmask: 255.255.255.0
+    gateway: 192.168.100.1
+    dns: 114.114.114.114
+
+  # 软件源配置
+  yum:
+    backup: true
+    repos:
+      - name: base
+        baseurl: http://mirrors.aliyun.com/centos/$releasever/os/$basearch/
+        enabled: true
+        gpgcheck: false
+      - name: extras
+        baseurl: http://mirrors.aliyun.com/centos/$releasever/extras/$basearch/
+        enabled: true
+        gpgcheck: false
+      - name: updates
+        baseurl: http://mirrors.aliyun.com/centos/$releasever/updates/$basearch/
+        enabled: true
+        gpgcheck: false
+
+  # Chrony 时间同步配置
+  chrony:
+    ntp_servers:
+      - ntp.aliyun.com
+      - ntp1.aliyun.com
+      - time.windows.com
+    allow_subnet: 192.168.100.0/24
+
+  # 安全基线配置
+  security:
+    disable_firewall: true
+    disable_selinux: true
+
+  # 内核参数调优
+  kernel:
+    sysctl:
+      net.ipv4.ip_forward: "1"
+      net.bridge.bridge-nf-call-iptables: "1"
+      net.bridge.bridge-nf-call-ip6tables: "1"
+      vm.max_map_count: "262144"
+    limits:
+      - domain: "*"
+        type: soft
+        item: nofile
+        value: "65536"
+      - domain: "*"
+        type: hard
+        item: nofile
+        value: "65536"
+      - domain: "*"
+        type: soft
+        item: nproc
+        value: "65536"
+      - domain: "*"
+        type: hard
+        item: nproc
+        value: "65536"
+
+# =============================================================
+# 模块二：合规性检测配置 (ops-cli check)
+# =============================================================
+check:
+  # 硬件最低要求
+  hardware:
+    min_cpu: 2
+    min_memory_gb: 8
+    min_disk_gb: 50
+
+  # 软件源连通性探测地址
+  repo_urls:
+    - http://mirrors.aliyun.com/centos/
+
+  # NTP 时间漂移阈值
+  ntp:
+    max_offset_ms: 1.0
+
+  # 网络检测
+  network:
+    dns_targets:
+      - baidu.com
+      - aliyun.com
+    ping_targets:
+      - gateway: 192.168.100.1
+
+# =============================================================
+# 模块三：评分权重配置
+# =============================================================
+score:
+  # 各检测分类权重（基础环境检测用）
+  weights:
+    network: 20      # 基础网络
+    ntp: 30          # 时间同步
+    security: 20     # 安全基线
+    hardware: 15     # 硬件资源
+    repo: 15         # 软件源
+
+  # 各 OpenStack 组件权重（全量检测用，总计 100 分）
+  component_weights:
+    base: 15         # 基础环境
+    keystone: 15     # Keystone 认证
+    glance: 10       # Glance 镜像
+    placement: 5     # Placement 资源
+    nova: 20         # Nova 计算
+    neutron: 15      # Neutron 网络
+    cinder: 10       # Cinder 块存储
+    horizon: 5       # Horizon 面板
+    swift: 5         # Swift 对象存储
+
+  # 致命项（全部失败直接判 0 分）
+  fatal_items:
+    - network
+
+# =============================================================
+# 模块：OpenStack 组件检测配置 (ops-cli check <component>)
+# =============================================================
+openstack:
+  controller_ip: 192.168.100.10
+  auth_url: http://controller:5000/v3
+  admin_user: admin
+  admin_pass: ADMIN_PASS         # 请修改为实际的 admin 密码
+  admin_project: admin
+  region: RegionOne
+
+  components:
+    keystone:
+      enabled: true
+      port: 5000
+      db_name: keystone
+      expect_services:           # 预期在 Keystone 注册的服务
+        - identity
+        - image
+        - compute
+        - network
+        - placement
+        - volumev3
+
+    glance:
+      enabled: true
+      api_port: 9292
+      db_name: glance
+      image_dir: /var/lib/glance/images
+
+    placement:
+      enabled: true
+      port: 8778
+      db_name: placement
+
+    nova:
+      enabled: true
+      api_port: 8774
+      vnc_port: 6080
+      db_name: nova
+
+    neutron:
+      enabled: true
+      api_port: 9696
+      db_name: neutron
+      network_type: linuxbridge  # linuxbridge 或 openvswitch
+
+    cinder:
+      enabled: true
+      api_port: 8776
+      db_name: cinder
+
+    horizon:
+      enabled: true
+      port: 80
+
+    swift:
+      enabled: true
+      proxy_port: 8080
+
+# =============================================================
+# 模块四：报表配置
+# =============================================================
+report:
+  student_name: 张三
+  student_id: 2024010001
+  course_name: 云计算基础架构平台搭建（OpenStack）
+  device_info: CentOS 7.9 / 4C8G / VMware
+  output_dir: ./
